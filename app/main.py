@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from .api import router
 from .database import init_db
 from .policy import FreeOnlyViolation, PaidServiceRequired
+from .services.automation.queue import automation_queue
 from .services.production.queue import render_queue
 
 
@@ -16,12 +17,13 @@ from .services.production.queue import render_queue
 async def lifespan(_app: FastAPI):
     init_db()
     yield
+    automation_queue.shutdown()
     render_queue.shutdown()
 
 
 app = FastAPI(
     title="Free Documentary Studio",
-    version="0.1.0",
+    version="0.2.0",
     description="Local-first, zero-cost 4K documentary production.",
     lifespan=lifespan,
 )

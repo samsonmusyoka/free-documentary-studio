@@ -188,3 +188,41 @@ class RenderJobRead(ORMModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+
+
+class AutomationCreate(BaseModel):
+    topic: str = Field(min_length=3, max_length=300)
+    target_minutes: int = Field(default=10, ge=1, le=60)
+    privacy_status: str = "public"
+    auto_publish: bool = True
+    language: str = "English"
+
+    @model_validator(mode="after")
+    def validate_privacy(self):
+        if self.privacy_status not in {"public", "unlisted", "private"}:
+            raise ValueError("privacy_status must be public, unlisted, or private")
+        return self
+
+
+class AutomationRead(ORMModel):
+    id: int
+    topic: str
+    target_minutes: int
+    language: str
+    privacy_status: str
+    auto_publish: bool
+    status: str
+    current_step: str
+    progress: int
+    project_id: int | None
+    render_job_id: int | None
+    plan: dict
+    youtube_metadata: dict
+    thumbnail_path: str
+    description_path: str
+    youtube_video_id: str
+    youtube_url: str
+    error: str
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None

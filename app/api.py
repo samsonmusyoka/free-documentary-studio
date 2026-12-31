@@ -8,10 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_db
-from .models import MediaAsset, Project, RenderJob, Scene
+from .models import AutomationJob, MediaAsset, Project, RenderJob, Scene
 from .policy import PAID_SERVICE_MESSAGE, refuse_paid
 from .schemas import (
     AssetRead,
+    AutomationCreate,
+    AutomationRead,
     Candidate,
     DownloadRequest,
     LocalAssetImport,
@@ -28,6 +30,7 @@ from .schemas import (
     SearchResponse,
     StepFunQuotaUpdate,
 )
+from .services.automation.queue import automation_queue
 from .services.credits import generate_asset_credits
 from .services.discovery import discovery_engine, expand_semantic_query
 from .services.downloader import download_asset
@@ -36,6 +39,7 @@ from .services.production.hardware import detect_hardware
 from .services.production.queue import render_queue
 from .services.stepfun import open_stepfun_workspace, record_stepfun_quota, stepfun_status
 from .services.usage import cost_dashboard, record_usage
+from .services.youtube import youtube_status
 
 router = APIRouter(prefix="/api")
 
@@ -298,12 +302,19 @@ def project_credits(project_id: int, db: Session = Depends(get_db)):
 def dashboard(db: Session = Depends(get_db)):
     projects = db.scalars(select(Project).order_by(Project.created_at.desc()).limit(20)).all()
     jobs = db.scalars(select(RenderJob).order_by(RenderJob.id.desc()).limit(20)).all()
+    automation_jobs = db.scalars(
+        select(AutomationJob).order_by(AutomationJob.id.desc()).limit(20)
+    ).all()
     return {
         **cost_dashboard(db),
         "hardware": detect_hardware().__dict__,
         "stepfun": stepfun_status(),
+        "youtube": youtube_status(db),
         "projects": [ProjectRead.model_validate(project).model_dump(mode="json") for project in projects],
         "render_jobs": [RenderJobRead.model_validate(job).model_dump(mode="json") for job in jobs],
+        "automation_jobs": [
+            AutomationRead.model_validate(job).model_dump(mode="json") for job in automation_jobs
+        ],
         "server_time": datetime.now(UTC).isoformat(),
     }
 
@@ -327,3 +338,28 @@ def update_stepfun_quota(payload: StepFunQuotaUpdate, db: Session = Depends(get_
         return record_stepfun_quota(db, **payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/automation", response_model=AutomationRead, status_code=202)
+def create_automation_job(payload: AutomationCreate, db: Session = Depends(get_db)):
+    job = automation_queue.enqueue(db, payload)
+    record_usage(db, "automation", "topic_submitted", 1, "job", f"job_id={job.id};topic={job.topic}")
+    return job
+
+
+@router.get("/automation", response_model=list[AutomationRead])
+def list_automation_jobs(db: Session = Depends(get_db)):
+    return db.scalars(select(AutomationJob).order_by(AutomationJob.id.desc()).limit(100)).all()
+
+
+@router.get("/automation/{job_id}", response_model=AutomationRead)
+def get_automation_job(job_id: int, db: Session = Depends(get_db)):
+    job = db.get(AutomationJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Automation job not found")
+    return job
+
+
+@router.get("/youtube/status")
+def get_youtube_status(db: Session = Depends(get_db)):
+    return youtube_status(db)

@@ -169,7 +169,7 @@ def _build_ffmpeg_command(
         if suffix in {".jpg", ".jpeg", ".png", ".webp"}:
             command.extend(["-loop", "1", "-i", item.asset_path])
         elif suffix in {".mp4", ".webm", ".ogv", ".mov", ".mkv"}:
-            command.extend(["-i", item.asset_path])
+            command.extend(["-stream_loop", "-1", "-i", item.asset_path])
         else:
             raise ValueError(f"Unsupported scene media type: {suffix or 'unknown'}")
         if item.narration_path:

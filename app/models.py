@@ -122,3 +122,36 @@ class UsageEvent(Base):
     estimated_cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     detail: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationJob(Base):
+    __tablename__ = "automation_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    topic: Mapped[str] = mapped_column(String(300))
+    target_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    language: Mapped[str] = mapped_column(String(32), default="English")
+    privacy_status: Mapped[str] = mapped_column(String(16), default="private")
+    auto_publish: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(32), default="queued")
+    current_step: Mapped[str] = mapped_column(String(64), default="queued")
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    render_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("render_jobs.id", ondelete="SET NULL"), nullable=True
+    )
+    plan: Mapped[dict] = mapped_column(JSON, default=dict)
+    youtube_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
+    thumbnail_path: Mapped[str] = mapped_column(Text, default="")
+    description_path: Mapped[str] = mapped_column(Text, default="")
+    youtube_video_id: Mapped[str] = mapped_column(String(64), default="")
+    youtube_url: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    project: Mapped[Project | None] = relationship()
+    render_job: Mapped[RenderJob | None] = relationship()

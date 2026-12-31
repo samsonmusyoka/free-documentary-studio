@@ -1,6 +1,6 @@
 # Free Documentary Studio
 
-A local-first, zero-cost documentary production system built around FastAPI, SQLite, and FFmpeg. It discovers legally reusable media, records per-asset provenance, prepares UHD timelines, generates local narration/subtitles, and renders through a local-only queue.
+A local-first, zero-cost documentary production system built around FastAPI, SQLite, StepFun Studio, and FFmpeg. Enter one topic and it can write the documentary, source free footage, narrate and render locally, create the thumbnail/description/chapters, and publish to YouTube through the official free API quota.
 
 Repository: <https://github.com/samsonmusyoka/free-documentary-studio>
 
@@ -15,6 +15,19 @@ The application has no billing, subscription, paid API, cloud-render, stock-libr
 - External paid services are never substituted for local processing.
 
 ## What is implemented
+
+### Automatic topic-to-YouTube factory
+
+The dashboard now includes a one-topic automatic pipeline:
+
+1. **StepFun Studio planning** — the signed-in free Studio session writes an original script, 20–30 scenes, footage search queries, YouTube title, description, tags, chapters, and thumbnail concept.
+2. **Project generation** — the plan becomes a 3840×2160, 30 FPS documentary project with timed scenes.
+3. **Free media sourcing** — each scene is researched across the free providers. Only individually verified reusable assets are selected and downloaded.
+4. **Local production** — Piper creates narration, Whisper synchronizes subtitles when available, and FFmpeg renders the UHD documentary with transitions, motion, color grading, titles, audio mixing, and loudness normalization.
+5. **Packaging** — the system generates a 1280×720 thumbnail, chapter timestamps, description, tags, and asset credits.
+6. **YouTube publishing** — the official YouTube Data API uploads the video and thumbnail with the selected privacy setting. Local quota accounting stops before the free daily allowance is exceeded.
+
+The pipeline runs in a single local worker and persists every stage, progress value, error, output path, and YouTube URL in SQLite.
 
 ### How it works
 
@@ -152,14 +165,48 @@ Missing keys disable only those providers. Wikimedia Commons, Internet Archive, 
 
 ### 5. StepFun existing free access
 
-StepFun uses a browser-assisted handoff rather than a paid generation API.
+StepFun Studio uses a persistent local browser session rather than a potentially billed generation API.
 
 ```env
-STEPFUN_MODE=browser
 STEPFUN_BROWSER_COMMAND="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+STEPFUN_STUDIO_URL=https://studio.stepfun.ai/
+STEPFUN_PROFILE_DIR=./data/stepfun-profile
+STEPFUN_HEADLESS=true
 ```
 
-The application opens the local browser workflow. Use only the free quota visible in your existing account. Record observed usage from the dashboard; the application does not infer, bypass, or extend quota.
+Sign in once and save the local Studio session:
+
+```powershell
+.venv\Scripts\python.exe -m app stepfun-login
+```
+
+Sign in through the opened browser, then press Enter in the terminal. The session is stored only in the local browser profile. Use only the free quota visible in your existing account; the application never infers, bypasses, or extends quota.
+
+### 6. YouTube Data API authorization
+
+The YouTube Data API is free within Google's daily quota. An upload plus thumbnail costs 150 quota units; the default daily allowance is 10,000 units.
+
+1. Create a free project in Google Cloud Console.
+2. Enable **YouTube Data API v3**.
+3. Configure the OAuth consent screen and add your Google account as a test user while the app is in testing mode.
+4. Create an OAuth client ID of type **Desktop app**.
+5. Download the client JSON and configure its path:
+
+```env
+YOUTUBE_CLIENT_SECRETS_FILE=C:\Secrets\youtube-client.json
+YOUTUBE_TOKEN_FILE=./data/youtube-token.json
+YOUTUBE_DEFAULT_PRIVACY=public
+YOUTUBE_CATEGORY_ID=27
+YOUTUBE_DAILY_QUOTA_UNITS=10000
+```
+
+Authorize the upload scope once:
+
+```powershell
+.venv\Scripts\python.exe -m app youtube-auth
+```
+
+The OAuth token is stored locally in `data/youtube-token.json`. The application requests only the YouTube upload scope, does not notify subscribers automatically, and never upgrades to paid quota.
 
 ## Run
 
@@ -184,6 +231,18 @@ Other commands:
 ```powershell
 .venv\Scripts\python.exe -m app init-db
 .venv\Scripts\python.exe -m app doctor
+```
+
+Run the complete pipeline from the command line:
+
+```powershell
+.venv\Scripts\python.exe -m app automate "The history and future of South Sudan" --minutes 10 --privacy public
+```
+
+Render without publishing:
+
+```powershell
+.venv\Scripts\python.exe -m app automate "The history and future of South Sudan" --minutes 10 --privacy private --no-publish
 ```
 
 ## Production workflow
@@ -232,6 +291,10 @@ Key endpoints:
 - `GET /api/stepfun/status`
 - `POST /api/stepfun/open`
 - `POST /api/stepfun/quota`
+- `POST /api/automation`
+- `GET /api/automation`
+- `GET /api/automation/{id}`
+- `GET /api/youtube/status`
 
 ## Tests
 
@@ -243,6 +306,8 @@ Key endpoints:
 
 The test suite covers paid-service refusal, licensing gates, discovery ranking/filtering, semantic expansion, native/upscaled reporting, SRT/ASS generation, FFmpeg render-plan construction, still-image timelines, API workflows, local imports, quota validation, SSRF loopback blocking, and zero-cost accounting.
 
+Automation tests also cover StepFun JSON-plan extraction, exact-duration normalization, chapter/description generation, YouTube request construction, quota refusal, API job creation, and the complete mocked topic-to-publish state machine.
+
 ## Current boundaries
 
 - A real 4K render is not claimed until FFmpeg is installed and a render completes on the target hardware.
@@ -251,6 +316,8 @@ The test suite covers paid-service refusal, licensing gates, discovery ranking/f
 - StepFun generation remains a manual browser workflow using the existing free account; quota observations are user-recorded.
 - Provider APIs may rate-limit requests. The dashboard records usage and provider status; the application never upgrades to a paid plan to avoid a limit.
 - Broadcast-quality results still require editorial review of source footage, pacing, narration, licensing, and final output.
+- StepFun Studio browser automation depends on the current Studio page structure. If Studio changes its composer, the selectors may need an update.
+- A real publish is not claimed until StepFun Studio sign-in, YouTube OAuth, FFmpeg, Piper, and the required local media workflow have all completed successfully.
 
 ## Contributors
 

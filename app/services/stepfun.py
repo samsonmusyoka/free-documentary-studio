@@ -1,36 +1,52 @@
 import shlex
 import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from .automation.stepfun_studio import _edge_path, studio_profile_ready
 from .usage import record_usage
 
-STEPFUN_URL = "https://chat.stepfun.com/"
+STEPFUN_URL = settings.stepfun_studio_url
 
 
 def stepfun_status() -> dict:
-    configured = settings.stepfun_mode == "browser" and bool(settings.stepfun_browser_command)
+    profile_ready = studio_profile_ready()
+    browser_available = bool(settings.stepfun_browser_command or _edge_path())
     return {
-        "mode": settings.stepfun_mode,
-        "configured": configured,
-        "access": "existing free account, browser-assisted",
+        "mode": "studio_browser",
+        "configured": profile_ready and browser_available,
+        "profile_ready": profile_ready,
+        "browser_available": browser_available,
+        "studio_url": settings.stepfun_studio_url,
+        "access": "existing free StepFun Studio account, persistent local browser session",
         "quota_policy": "Use only visible free quota; never bypass quotas or trial restrictions.",
         "paid_fallback": False,
         "message": (
-            "Ready to open the local browser workflow."
-            if configured
-            else "StepFun browser-assisted workflow is not configured."
+            "StepFun Studio session is ready for automatic planning."
+            if profile_ready and browser_available
+            else "Run: .venv\\Scripts\\python.exe -m app stepfun-login"
         ),
     }
 
 
 def open_stepfun_workspace() -> dict:
     status = stepfun_status()
-    if not status["configured"]:
-        raise RuntimeError(status["message"])
-    command = shlex.split(settings.stepfun_browser_command) + [STEPFUN_URL]
+    if not status["browser_available"]:
+        raise RuntimeError("No local browser was found. Set STEPFUN_BROWSER_COMMAND.")
+    browser_command = settings.stepfun_browser_command or _edge_path()
+    if not browser_command:
+        raise RuntimeError("No local browser was found. Set STEPFUN_BROWSER_COMMAND.")
+    if Path(browser_command).exists():
+        command = [
+            browser_command,
+            f"--user-data-dir={settings.stepfun_profile_dir}",
+            STEPFUN_URL,
+        ]
+    else:
+        command = shlex.split(browser_command) + [STEPFUN_URL]
     subprocess.Popen(command, close_fds=True)
     return {**status, "opened": True}
 

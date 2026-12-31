@@ -3,6 +3,7 @@ const state = {
   activeProject: null,
   assets: [],
   scenes: [],
+  automationJobs: [],
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -59,10 +60,37 @@ function renderHardware(hardware) {
 
 function renderStepFun(stepfun) {
   const badge = $("#stepfun-badge");
-  badge.textContent = stepfun.configured ? "Free browser access" : "Not configured";
+  badge.textContent = stepfun.configured ? "Studio session ready" : "Sign-in required";
   badge.className = `status ${stepfun.configured ? "good" : "warn"}`;
   $("#stepfun-message").textContent = stepfun.message;
-  $("#stepfun-open").disabled = !stepfun.configured;
+  $("#stepfun-open").disabled = !stepfun.browser_available;
+}
+
+function renderYouTube(youtube) {
+  const badge = $("#youtube-badge");
+  badge.textContent = youtube.authorized ? "YouTube authorized" : "YouTube authorization required";
+  badge.className = `status ${youtube.authorized ? "good" : "warn"}`;
+  $("#youtube-status").textContent = youtube.authorized
+    ? `Free quota today: ${youtube.quota_units_remaining.toLocaleString()} units remaining. Upload + thumbnail costs ${youtube.upload_and_thumbnail_cost_units} units.`
+    : "Run: .venv\\Scripts\\python.exe -m app youtube-auth";
+}
+
+function renderAutomationJobs(jobs) {
+  state.automationJobs = jobs;
+  $("#automation-list").innerHTML = jobs.length
+    ? jobs.map((job) => {
+        const statusClass = job.status === "completed" ? "good" : job.status === "failed" ? "warn" : "";
+        const link = job.youtube_url ? `<a class="automation-link" href="${escapeHtml(job.youtube_url)}" target="_blank" rel="noreferrer">Open on YouTube</a>` : "";
+        return `<article class="automation-job">
+          <div class="automation-job-head">
+            <div><strong>#${job.id} · ${escapeHtml(job.topic)}</strong><small>${escapeHtml(job.current_step)} · ${job.target_minutes} min · ${escapeHtml(job.privacy_status)}</small></div>
+            <span class="status ${statusClass}">${escapeHtml(job.status)} · ${job.progress}%</span>
+          </div>
+          <div class="progress-track"><div class="progress-bar" style="width:${job.progress}%"></div></div>
+          ${job.error ? `<small>${escapeHtml(job.error)}</small>` : link}
+        </article>`;
+      }).join("")
+    : `<p class="muted">No automatic jobs yet. Enter a topic above to start the complete pipeline.</p>`;
 }
 
 function renderProjects() {
@@ -111,6 +139,8 @@ async function refreshDashboard() {
     $("#metric-jobs").textContent = `${dashboard.render_jobs} total jobs`;
     renderHardware(dashboard.hardware);
     renderStepFun(dashboard.stepfun);
+    renderYouTube(dashboard.youtube);
+    renderAutomationJobs(dashboard.automation_jobs);
     renderProjects();
     renderJobs(dashboard.render_jobs);
   } catch (error) {
@@ -381,5 +411,34 @@ $("#quota-form").addEventListener("submit", async (event) => {
 });
 
 $("#refresh-button").addEventListener("click", refreshDashboard);
+
+$("#automation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  const button = event.target.querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = "Queued — monitoring progress…";
+  try {
+    const job = await api("/api/automation", {
+      method: "POST",
+      body: JSON.stringify({
+        topic: form.get("topic"),
+        target_minutes: Number(form.get("target_minutes")),
+        privacy_status: form.get("privacy_status"),
+        auto_publish: form.get("auto_publish") === "on",
+        language: "English",
+      }),
+    });
+    showMessage(`Automatic documentary job #${job.id} queued. StepFun Studio is writing the plan.`);
+    event.target.reset();
+    await refreshDashboard();
+  } catch (error) {
+    showMessage(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Generate documentary and publish";
+  }
+});
+
 refreshDashboard();
 setInterval(refreshDashboard, 15000);

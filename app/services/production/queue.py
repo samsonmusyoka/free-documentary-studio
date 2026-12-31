@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
+from ...config import settings
 from ...database import SessionLocal
 from ...models import Project, RenderJob
 from ...schemas import RenderRequest
@@ -30,6 +31,8 @@ class LocalRenderQueue:
             options=request.model_dump(),
         )
         db.add(job)
+        db.flush()
+        job.output_path = str(settings.renders_dir / f"project-{project_id}-render-{job.id}.mp4")
         db.commit()
         db.refresh(job)
         self._executor.submit(self._run, job.id)

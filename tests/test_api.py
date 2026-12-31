@@ -113,3 +113,33 @@ def test_search_records_free_provider_usage(client: TestClient, monkeypatch):
 def test_stepfun_quota_validation(client: TestClient):
     assert client.post("/api/stepfun/quota", json={"used": 5, "limit": 10}).status_code == 200
     assert client.post("/api/stepfun/quota", json={"used": 11, "limit": 10}).status_code == 400
+
+
+def test_automation_job_can_be_queued(client: TestClient, monkeypatch):
+    from app.models import AutomationJob
+
+    def fake_enqueue(db, payload):
+        job = AutomationJob(
+            topic=payload.topic,
+            target_minutes=payload.target_minutes,
+            privacy_status=payload.privacy_status,
+            auto_publish=payload.auto_publish,
+        )
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        return job
+
+    monkeypatch.setattr("app.api.automation_queue.enqueue", fake_enqueue)
+    response = client.post(
+        "/api/automation",
+        json={
+            "topic": "South Sudan history",
+            "target_minutes": 10,
+            "privacy_status": "public",
+            "auto_publish": True,
+        },
+    )
+    assert response.status_code == 202
+    assert response.json()["topic"] == "South Sudan history"
+    assert client.get("/api/automation").json()[0]["target_minutes"] == 10

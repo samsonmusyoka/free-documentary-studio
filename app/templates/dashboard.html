@@ -26,6 +26,36 @@
       <article class="metric"><span>Render resource time</span><strong id="metric-render">—</strong><small id="metric-jobs">—</small></article>
     </section>
 
+    <section class="panel automation-panel">
+      <div class="panel-heading">
+        <div><p class="eyebrow">TOPIC → DOCUMENTARY → YOUTUBE</p><h2>Automatic documentary factory</h2></div>
+        <span id="youtube-badge" class="status">Checking YouTube…</span>
+      </div>
+      <div class="automation-grid">
+        <form id="automation-form" class="stack">
+          <label>Documentary topic<input name="topic" required maxlength="300" placeholder="e.g. The history and future of South Sudan"></label>
+          <div class="form-row">
+            <label>Length<select name="target_minutes"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option></select></label>
+            <label>YouTube privacy<select name="privacy_status"><option value="public">Public — publish immediately</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select></label>
+          </div>
+          <label class="check-label"><input name="auto_publish" type="checkbox" checked> Automatically upload and publish after rendering</label>
+          <button class="primary" type="submit">Generate documentary and publish</button>
+        </form>
+        <div class="automation-explainer">
+          <h3>Fully automatic local pipeline</h3>
+          <ol>
+            <li>StepFun Studio writes the original script, scenes, title, description, tags, and thumbnail concept.</li>
+            <li>Free media sources are searched and each asset is license-checked automatically.</li>
+            <li>Piper narrates locally, Whisper synchronizes subtitles, and FFmpeg renders UHD.</li>
+            <li>The system creates the thumbnail, chapters, description, and credits.</li>
+            <li>The official YouTube Data API uploads and publishes within the free daily quota.</li>
+          </ol>
+          <p id="youtube-status" class="notice">Checking YouTube OAuth and quota…</p>
+        </div>
+      </div>
+      <div id="automation-list" class="automation-list"></div>
+    </section>
+
     <section class="panel hardware-panel">
       <div class="panel-heading">
         <div><p class="eyebrow">LOCAL HARDWARE</p><h2>Rendering capability</h2></div>
@@ -50,10 +80,10 @@
       </section>
 
       <section class="panel">
-        <div class="panel-heading"><div><p class="eyebrow">EXISTING FREE ACCESS</p><h2>StepFun handoff</h2></div><span id="stepfun-badge" class="status">Not configured</span></div>
-        <p id="stepfun-message" class="muted">Browser-assisted use of your existing free account. No credentials are stored by this application.</p>
+        <div class="panel-heading"><div><p class="eyebrow">EXISTING FREE ACCESS</p><h2>StepFun Studio</h2></div><span id="stepfun-badge" class="status">Not configured</span></div>
+        <p id="stepfun-message" class="muted">Automatic creative planning through your existing free StepFun Studio account. The signed-in session stays in a local browser profile.</p>
         <div class="button-row">
-          <button id="stepfun-open" class="secondary" type="button">Open local workflow</button>
+          <button id="stepfun-open" class="secondary" type="button">Open StepFun Studio</button>
         </div>
         <form id="quota-form" class="stack compact">
           <div class="form-row three">

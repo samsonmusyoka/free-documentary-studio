@@ -15,6 +15,9 @@ class Settings(BaseSettings):
 
     stepfun_mode: str = "disabled"
     stepfun_browser_command: str = ""
+    stepfun_studio_url: str = "https://studio.stepfun.ai/"
+    stepfun_profile_dir: Path = Path("./data/stepfun-profile")
+    stepfun_headless: bool = True
 
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
@@ -23,6 +26,12 @@ class Settings(BaseSettings):
     piper_model_path: str = ""
     whisper_model: str = "base"
     whisper_language: str = ""
+    automation_default_minutes: int = 10
+    youtube_client_secrets_file: str = ""
+    youtube_token_file: Path = Path("./data/youtube-token.json")
+    youtube_default_privacy: str = "private"
+    youtube_category_id: str = "27"
+    youtube_daily_quota_units: int = 10000
 
     @property
     def media_dir(self) -> Path:
