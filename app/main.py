@@ -23,7 +23,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Free Documentary Studio",
-    version="0.3.3",
+    version="0.3.4",
     description="Local-first, zero-cost 4K documentary production.",
     lifespan=lifespan,
 )
