@@ -4,6 +4,19 @@ A local-first, zero-cost documentary production system built around FastAPI, SQL
 
 Repository: <https://github.com/samsonmusyoka/free-documentary-studio>
 
+## Windows desktop release
+
+The project is also available as a free portable Windows desktop application inspired by the packaging approach of MoneyPrinterTurbo.
+
+- Download the latest ZIP from GitHub Releases.
+- Extract the entire `FreeDocumentaryStudio` folder.
+- Run `FreeDocumentaryStudio.exe` (or the compatibility-named `MoneyPrinterTurbo.exe`).
+- The app opens in its own desktop window and stores projects, logs, StepFun Studio sessions, and YouTube tokens under `Documents\FreeDocumentaryStudio\storage`.
+- The portable package includes Python dependencies, FFmpeg, ffprobe, and the Microsoft VC runtime DLLs.
+- No payment, subscription, or paid service is required.
+
+The desktop release is unsigned, so Windows SmartScreen may show a publisher warning on first launch. Verify the download against `SHA256SUMS.txt` before running it.
+
 ## Zero-cost policy
 
 The application has no billing, subscription, paid API, cloud-render, stock-library, or paid-voice integration.

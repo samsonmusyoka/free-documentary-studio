@@ -9,3 +9,6 @@ client_secret*.json
 credentials.json
 token.json
 *.egg-info/
+build/
+dist/
+NUL

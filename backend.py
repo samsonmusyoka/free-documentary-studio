@@ -1,0 +1,129 @@
+"""Portable desktop entrypoint for Free Documentary Studio."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import socket
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+
+def _configure_storage() -> Path:
+    if getattr(sys, "frozen", False):
+        default_data = Path.home() / "Documents" / "FreeDocumentaryStudio" / "storage"
+    else:
+        default_data = Path(__file__).resolve().parent / "data"
+    data_dir = Path(os.environ.get("MPT_HOME") or default_data).expanduser().resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["STORAGE_DIR"] = str(data_dir)
+    os.environ["DATABASE_URL"] = f"sqlite:///{data_dir / 'studio.db'}"
+    os.environ.setdefault("STEPFUN_PROFILE_DIR", str(data_dir / "stepfun-profile"))
+    os.environ.setdefault("YOUTUBE_TOKEN_FILE", str(data_dir / "youtube-token.json"))
+    os.environ["MPT_DESKTOP"] = "1"
+    return data_dir
+
+
+def _bundled_tool(name: str) -> Path | None:
+    if getattr(sys, "frozen", False):
+        bundle_root = Path(sys.executable).resolve().parent
+        internal_root = Path(getattr(sys, "_MEIPASS", bundle_root))
+        candidates = [
+            bundle_root / "tools" / f"{name}.exe",
+            internal_root / "tools" / f"{name}.exe",
+            bundle_root / f"{name}.exe",
+        ]
+    else:
+        root = Path(__file__).resolve().parent
+        candidates = [root / "tools" / f"{name}.exe", root / f"{name}.exe"]
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def _configure_media_tools() -> None:
+    ffmpeg = _bundled_tool("ffmpeg")
+    ffprobe = _bundled_tool("ffprobe")
+    if ffmpeg:
+        os.environ["FFMPEG_PATH"] = str(ffmpeg)
+    if ffprobe:
+        os.environ["FFPROBE_PATH"] = str(ffprobe)
+    tools_dir = ffmpeg.parent if ffmpeg else None
+    if tools_dir:
+        os.environ["PATH"] = str(tools_dir) + os.pathsep + os.environ.get("PATH", "")
+
+
+def _reserve_port() -> tuple[socket.socket, int]:
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(128)
+    return listener, listener.getsockname()[1]
+
+
+def run(ready_file: Path | None = None, smoke_test: bool = False) -> None:
+    _configure_storage()
+    _configure_media_tools()
+
+    import uvicorn
+
+    from app.main import app
+
+    listener, port = _reserve_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{port}/"
+    if ready_file:
+        ready_file.parent.mkdir(parents=True, exist_ok=True)
+        temporary = ready_file.with_suffix(".tmp")
+        temporary.write_text(str(port), encoding="ascii")
+        temporary.replace(ready_file)
+
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if server.started:
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("Local desktop server failed to start")
+
+    if smoke_test:
+        server.should_exit = True
+        thread.join(timeout=10)
+        listener.close()
+        return
+
+    try:
+        import webview
+
+        webview.create_window(
+            "Free Documentary Studio",
+            url,
+            width=1360,
+            height=930,
+            min_size=(920, 660),
+            resizable=True,
+        )
+        webview.start(gui="edgechromium")
+    except Exception as exc:  # noqa: BLE001 - desktop window fallback is intentional
+        print(f"Desktop window unavailable ({exc}); opening the local app in your browser.")
+        webbrowser.open(url)
+        while thread.is_alive():
+            time.sleep(0.5)
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        listener.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Free Documentary Studio desktop launcher")
+    parser.add_argument("ready_file", nargs="?", type=Path)
+    parser.add_argument("--smoke-test", action="store_true")
+    args = parser.parse_args()
+    run(args.ready_file, args.smoke_test)
+
+
+if __name__ == "__main__":
+    main()

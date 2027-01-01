@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "free-documentary-studio"
-version = "0.2.0"
+version = "0.3.0"
 description = "Zero-cost, local-first 4K documentary production pipeline"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,6 +29,13 @@ dev = [
   "pytest>=8,<9",
   "pytest-asyncio>=0.24,<1",
   "ruff>=0.8,<1",
+]
+
+desktop = [
+  "pyinstaller>=6.10,<7",
+  "pywebview>=5.4,<7",
+  "imageio-ffmpeg>=0.6,<1",
+  "pillow>=11,<14",
 ]
 
 [project.scripts]
