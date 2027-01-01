@@ -335,6 +335,7 @@ Automation tests also cover StepFun JSON-plan extraction, exact-duration normali
 ## Contributors
 
 - **Samson Musyoka** — [@samsonmusyoka](https://github.com/samsonmusyoka), project owner and maintainer.
+- **StepCode** — AI coding agent by [@stepfun-ai](https://github.com/stepfun-ai); implementation, desktop packaging, testing, and release engineering.
 - **StepFun** — [@stepfun-ai](https://github.com/stepfun-ai), AI development contributor and provider of the StepCode development environment.
 
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the contributor list.
