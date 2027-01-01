@@ -6,11 +6,11 @@ Repository: <https://github.com/samsonmusyoka/free-documentary-studio>
 
 ## Windows desktop release
 
-The project is also available as a free portable Windows desktop application inspired by the packaging approach of MoneyPrinterTurbo.
+The project is also available as a free portable Windows desktop application with an original launcher and packaging workflow.
 
 - Download the latest ZIP from GitHub Releases.
 - Extract the entire `FreeDocumentaryStudio` folder.
-- Run `FreeDocumentaryStudio.exe` (or the compatibility-named `MoneyPrinterTurbo.exe`).
+- Run `FreeDocumentaryStudio.exe`.
 - The app opens in its own desktop window and stores projects, logs, StepFun Studio sessions, and YouTube tokens under `Documents\FreeDocumentaryStudio\storage`.
 - The portable package includes Python dependencies, FFmpeg, ffprobe, and the Microsoft VC runtime DLLs.
 - No payment, subscription, or paid service is required.

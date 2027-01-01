@@ -109,8 +109,6 @@ try {
         Copy-Item -LiteralPath $ffmpegLicense -Destination (Join-Path $licenses 'FFmpeg-LICENSE.txt') -Force
     }
 
-    Copy-Item -LiteralPath (Join-Path $bundle 'FreeDocumentaryStudio.exe') -Destination (Join-Path $bundle 'MoneyPrinterTurbo.exe') -Force
-
     $smokeLog = Join-Path $OutputRoot 'smoke-test.log'
     $env:MPT_HOME = Join-Path $OutputRoot 'smoke-data'
     & (Join-Path $bundle 'FreeDocumentaryStudio.exe') --smoke-test *> $smokeLog
