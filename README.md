@@ -8,11 +8,11 @@ Repository: <https://github.com/samsonmusyoka/free-documentary-studio>
 
 The project is also available as a free portable Windows desktop application with an original launcher and packaging workflow.
 
-- Download the latest ZIP from GitHub Releases.
-- Extract the entire `FreeDocumentaryStudio` folder.
-- Run `FreeDocumentaryStudio.exe`.
+- Download the latest ZIP or the standalone `FreeDocumentaryStudio.exe` from GitHub Releases.
+- The standalone executable is self-contained; no `_internal` folder is required.
+- If using the ZIP, extract the entire `FreeDocumentaryStudio` folder and run `FreeDocumentaryStudio.exe`.
 - The app opens in its own desktop window and stores projects, logs, StepFun Studio sessions, and YouTube tokens under `Documents\FreeDocumentaryStudio\storage`.
-- The portable package includes Python dependencies, FFmpeg, ffprobe, and the Microsoft VC runtime DLLs.
+- The standalone executable embeds Python dependencies, FFmpeg, and ffprobe. The ZIP also includes the Microsoft VC runtime DLLs and license files.
 - No payment, subscription, or paid service is required.
 
 The desktop release is unsigned, so Windows SmartScreen may show a publisher warning on first launch. Verify the download against `SHA256SUMS.txt` before running it.

@@ -19,6 +19,19 @@ function Invoke-BuildCommand {
     }
 }
 
+function Wait-ForFile {
+    param([string]$Path, [int]$Seconds = 30)
+
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Path -LiteralPath $Path) {
+            return
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "Timed out waiting for $Path"
+}
+
 if ($env:OS -ne 'Windows_NT') {
     throw 'Run this script on Windows.'
 }
@@ -50,6 +63,7 @@ foreach ($dll in $requiredDlls) {
 if (-not $FFprobeDirectory) {
     $FFprobeDirectory = Join-Path $project 'build\ffmpeg\bin'
 }
+$FFprobeDirectory = (Resolve-Path -LiteralPath $FFprobeDirectory).Path
 $ffprobeSource = Join-Path $FFprobeDirectory 'ffprobe.exe'
 if (-not (Test-Path -LiteralPath $ffprobeSource)) {
     throw "Missing ffprobe.exe in $FFprobeDirectory"
@@ -63,11 +77,16 @@ try {
     $work = Join-Path $OutputRoot 'pyinstaller-work'
     New-Item -ItemType Directory -Force $dist, $work | Out-Null
 
+    $ffmpeg = Join-Path $FFprobeDirectory 'ffmpeg.exe'
+    if (-not (Test-Path -LiteralPath $ffmpeg)) {
+        $ffmpeg = & $python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+    }
+
     Invoke-BuildCommand $python @('scripts\generate_logo.py')
     $specArgs = @(
         '--noconfirm',
         '--clean',
-        '--onedir',
+        '--onefile',
         '--windowed',
         '--name', 'FreeDocumentaryStudio',
         '--icon', (Join-Path $project 'build\icon.ico'),
@@ -76,6 +95,8 @@ try {
         '--specpath', $OutputRoot,
         '--add-data', ((Join-Path $project 'app\static') + ';app\static'),
         '--add-data', ((Join-Path $project 'app\templates') + ';app\templates'),
+        '--add-binary', ($ffmpeg + ';tools'),
+        '--add-binary', ($ffprobeSource + ';tools'),
         '--collect-all', 'webview',
         '--collect-all', 'playwright',
         '--collect-all', 'googleapiclient',
@@ -86,34 +107,60 @@ try {
     $pyInstallerArgs = @('-m', 'PyInstaller') + $specArgs
     Invoke-BuildCommand $python $pyInstallerArgs
 
+    $builtExe = Join-Path $dist 'FreeDocumentaryStudio.exe'
+    if (-not (Test-Path -LiteralPath $builtExe)) {
+        throw 'PyInstaller did not produce the single-file executable.'
+    }
     $bundle = Join-Path $dist 'FreeDocumentaryStudio'
-    $tools = Join-Path $bundle 'tools'
     $licenses = Join-Path $bundle 'licenses'
-    New-Item -ItemType Directory -Force $tools, $licenses | Out-Null
+    New-Item -ItemType Directory -Force $bundle, $licenses | Out-Null
+    Copy-Item -LiteralPath $builtExe -Destination (Join-Path $bundle 'FreeDocumentaryStudio.exe') -Force
 
     Copy-Item (Join-Path $VCRuntimeDirectory '*.dll') -Destination $bundle -Force
-    Copy-Item (Join-Path $VCRuntimeDirectory '*.dll') -Destination (Join-Path $bundle '_internal') -Force
     Copy-Item (Join-Path $project 'backend.py') -Destination $bundle -Force
     Copy-Item (Join-Path $project 'app\static\logo.png') -Destination $bundle -Force
     Copy-Item (Join-Path $project 'THIRD_PARTY_NOTICES.md') -Destination $bundle -Force
     Copy-Item (Join-Path $project 'LICENSE') -Destination $licenses -Force
 
-    $ffmpeg = Join-Path $FFprobeDirectory 'ffmpeg.exe'
-    if (-not (Test-Path -LiteralPath $ffmpeg)) {
-        $ffmpeg = & $python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
-    }
-    Copy-Item -LiteralPath $ffmpeg -Destination (Join-Path $tools 'ffmpeg.exe') -Force
-    Copy-Item -LiteralPath $ffprobeSource -Destination (Join-Path $tools 'ffprobe.exe') -Force
     $ffmpegLicense = Join-Path (Split-Path -Parent $FFprobeDirectory) 'LICENSE'
     if (Test-Path -LiteralPath $ffmpegLicense) {
         Copy-Item -LiteralPath $ffmpegLicense -Destination (Join-Path $licenses 'FFmpeg-LICENSE.txt') -Force
     }
 
+    $isolated = Join-Path $OutputRoot 'isolated-smoke'
+    if (Test-Path -LiteralPath $isolated) {
+        Remove-Item -LiteralPath $isolated -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force $isolated | Out-Null
+    Copy-Item -LiteralPath (Join-Path $bundle 'FreeDocumentaryStudio.exe') -Destination $isolated -Force
+    if (Test-Path -LiteralPath (Join-Path $isolated '_internal')) {
+        throw 'Isolated smoke test unexpectedly contains an _internal directory.'
+    }
+
     $smokeLog = Join-Path $OutputRoot 'smoke-test.log'
     $env:MPT_HOME = Join-Path $OutputRoot 'smoke-data'
-    & (Join-Path $bundle 'FreeDocumentaryStudio.exe') --smoke-test *> $smokeLog
+    if (Test-Path -LiteralPath $env:MPT_HOME) {
+        Remove-Item -LiteralPath $env:MPT_HOME -Recurse -Force
+    }
+    & (Join-Path $isolated 'FreeDocumentaryStudio.exe') --check-tools *> $smokeLog
+    if ($LASTEXITCODE -ne 0) {
+        throw "Embedded tool check failed. See $smokeLog"
+    }
+    $toolReport = Join-Path $env:MPT_HOME 'tool-check.json'
+    Wait-ForFile $toolReport
+    $toolData = Get-Content -LiteralPath $toolReport -Raw | ConvertFrom-Json
+    if (-not $toolData.ffmpeg_exists -or -not $toolData.ffprobe_exists) {
+        throw 'Embedded FFmpeg or ffprobe check failed.'
+    }
+    & (Join-Path $isolated 'FreeDocumentaryStudio.exe') --smoke-test *>> $smokeLog
     if ($LASTEXITCODE -ne 0) {
         throw "Desktop smoke test failed. See $smokeLog"
+    }
+    $startupReport = Join-Path $env:MPT_HOME 'smoke-test.json'
+    Wait-ForFile $startupReport
+    $startupData = Get-Content -LiteralPath $startupReport -Raw | ConvertFrom-Json
+    if ($startupData.status -ne 'ok') {
+        throw 'Desktop smoke test did not report a successful startup.'
     }
 
     $checksums = Get-ChildItem -LiteralPath $bundle -File -Recurse |

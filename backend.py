@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import socket
 import sys
@@ -121,7 +122,50 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Free Documentary Studio desktop launcher")
     parser.add_argument("ready_file", nargs="?", type=Path)
     parser.add_argument("--smoke-test", action="store_true")
+    parser.add_argument("--check-tools", action="store_true")
     args = parser.parse_args()
+    if args.check_tools:
+        data_dir = _configure_storage()
+        _configure_media_tools()
+        from app.config import settings
+
+        report = {
+            "ffmpeg": settings.ffmpeg_path,
+            "ffprobe": settings.ffprobe_path,
+            "ffmpeg_exists": Path(settings.ffmpeg_path).is_file(),
+            "ffprobe_exists": Path(settings.ffprobe_path).is_file(),
+        }
+        (data_dir / "tool-check.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        if not report["ffmpeg_exists"] or not report["ffprobe_exists"]:
+            raise RuntimeError("Embedded FFmpeg or ffprobe is missing")
+        print(json.dumps(report, indent=2))
+        return
+    if args.smoke_test:
+        data_dir = _configure_storage()
+        _configure_media_tools()
+        import uvicorn
+
+        from app.main import app
+
+        listener, port = _reserve_port()
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if server.started:
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Local desktop server failed to start")
+        (data_dir / "smoke-test.json").write_text(
+            json.dumps({"status": "ok", "port": port, "url": f"http://127.0.0.1:{port}/"}, indent=2),
+            encoding="utf-8",
+        )
+        server.should_exit = True
+        thread.join(timeout=10)
+        listener.close()
+        return
     run(args.ready_file, args.smoke_test)
 
 
