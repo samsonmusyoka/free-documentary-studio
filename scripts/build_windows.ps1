@@ -162,6 +162,16 @@ try {
     if ($startupData.status -ne 'ok') {
         throw 'Desktop smoke test did not report a successful startup.'
     }
+    & (Join-Path $isolated 'FreeDocumentaryStudio.exe') --no-console-test *>> $smokeLog
+    if ($LASTEXITCODE -ne 0) {
+        throw "No-console desktop test failed. See $smokeLog"
+    }
+    $noConsoleReport = Join-Path $env:MPT_HOME 'no-console-test.json'
+    Wait-ForFile $noConsoleReport
+    $noConsoleData = Get-Content -LiteralPath $noConsoleReport -Raw | ConvertFrom-Json
+    if ($noConsoleData.status -ne 'ok') {
+        throw 'No-console desktop test did not report a successful startup.'
+    }
 
     $checksums = Get-ChildItem -LiteralPath $bundle -File -Recurse |
         Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |

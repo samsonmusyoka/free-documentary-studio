@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import socket
 import sys
@@ -62,16 +63,49 @@ def _reserve_port() -> tuple[socket.socket, int]:
     return listener, listener.getsockname()[1]
 
 
+def _configure_logging(data_dir: Path) -> None:
+    """Configure desktop logging without relying on sys.stdout or sys.stderr."""
+    root = logging.getLogger()
+    for handler in root.handlers[:]:
+        root.removeHandler(handler)
+    try:
+        handler = logging.FileHandler(data_dir / "desktop.log", encoding="utf-8")
+    except OSError:
+        handler = logging.NullHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi"):
+        logger = logging.getLogger(name)
+        logger.handlers.clear()
+        logger.addHandler(logging.NullHandler())
+        logger.propagate = True
+
+
+def _uvicorn_config(app, port: int):
+    import uvicorn
+
+    return uvicorn.Config(
+        app,
+        host="127.0.0.1",
+        port=port,
+        access_log=False,
+        log_config=None,
+        log_level="info",
+    )
+
+
 def run(ready_file: Path | None = None, smoke_test: bool = False) -> None:
-    _configure_storage()
+    data_dir = _configure_storage()
     _configure_media_tools()
+    _configure_logging(data_dir)
 
     import uvicorn
 
     from app.main import app
 
     listener, port = _reserve_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False))
+    server = uvicorn.Server(_uvicorn_config(app, port))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{port}/"
@@ -123,6 +157,7 @@ def main() -> None:
     parser.add_argument("ready_file", nargs="?", type=Path)
     parser.add_argument("--smoke-test", action="store_true")
     parser.add_argument("--check-tools", action="store_true")
+    parser.add_argument("--no-console-test", action="store_true")
     args = parser.parse_args()
     if args.check_tools:
         data_dir = _configure_storage()
@@ -143,12 +178,13 @@ def main() -> None:
     if args.smoke_test:
         data_dir = _configure_storage()
         _configure_media_tools()
+        _configure_logging(data_dir)
         import uvicorn
 
         from app.main import app
 
         listener, port = _reserve_port()
-        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False))
+        server = uvicorn.Server(_uvicorn_config(app, port))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
         deadline = time.monotonic() + 30
@@ -160,6 +196,35 @@ def main() -> None:
             raise RuntimeError("Local desktop server failed to start")
         (data_dir / "smoke-test.json").write_text(
             json.dumps({"status": "ok", "port": port, "url": f"http://127.0.0.1:{port}/"}, indent=2),
+            encoding="utf-8",
+        )
+        server.should_exit = True
+        thread.join(timeout=10)
+        listener.close()
+        return
+    if args.no_console_test:
+        data_dir = _configure_storage()
+        _configure_media_tools()
+        _configure_logging(data_dir)
+        sys.stdout = None
+        sys.stderr = None
+        import uvicorn
+
+        from app.main import app
+
+        listener, port = _reserve_port()
+        server = uvicorn.Server(_uvicorn_config(app, port))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if server.started:
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Local desktop server failed to start without console streams")
+        (data_dir / "no-console-test.json").write_text(
+            json.dumps({"status": "ok", "port": port, "stdout": None, "stderr": None}, indent=2),
             encoding="utf-8",
         )
         server.should_exit = True
